@@ -1,143 +1,86 @@
-import { jsonResponse } from '../../_lib/auth.js';
-import { validateAndUploadImage, validateProductPayload } from '../../_lib/products.js';
+import { json, requireAdmin } from '../../_lib/auth.js';
+import {
+  validateProduct, validateImage, uploadImage, publicProduct, parseProductRequest,
+} from '../../_lib/products.js';
 
-function parseId(raw) {
-  const id = Number(raw);
+function productId(params) {
+  const id = Number(params.id);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-export async function onRequestGet(context) {
-  const { params, env } = context;
-  const id = parseId(params.id);
-  if (!id) return jsonResponse({ error: 'Invalid product ID' }, 400);
+// PUT /api/products/:id — admin only (full edit, optional new image)
+export async function onRequestPut({ request, env, params }) {
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
+  const id = productId(params);
+  if (!id) return json({ error: 'Invalid product id' }, 400);
 
-  const product = await env.DB.prepare(
-    `SELECT id, title, type, category, regular_price, discount_price, description, image_key, in_stock, created_at, updated_at
-     FROM products WHERE id = ?`
-  )
-    .bind(id)
-    .first();
+  const existing = await env.DB.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
+  if (!existing) return json({ error: 'Product not found' }, 404);
 
-  if (!product) return jsonResponse({ error: 'Product not found' }, 404);
-  return jsonResponse({ product }, 200);
-}
+  const { fields, image } = await parseProductRequest(request);
+  const { errors, value } = validateProduct(fields);
+  const imageError = validateImage(image);
+  if (imageError) errors.push(imageError);
+  if (errors.length) return json({ error: errors.join(' ') }, 400);
 
-export async function onRequestPut(context) {
-  const { request, params, env, data } = context;
-  if (!data?.adminAuthenticated) {
-    return jsonResponse({ error: 'Unauthorized' }, 401);
+  let imageKey = existing.image_key;
+  let imageUrl = existing.image_url;
+  if (image && typeof image !== 'string' && image.size > 0) {
+    imageKey = await uploadImage(env, image);
+    imageUrl = null;
+    if (existing.image_key) await env.BUCKET.delete(existing.image_key);
   }
 
-  const id = parseId(params.id);
-  if (!id) return jsonResponse({ error: 'Invalid product ID' }, 400);
-
-  const existing = await env.DB.prepare(
-    'SELECT id, title, type, category, regular_price, discount_price, description, image_key, in_stock FROM products WHERE id = ?'
-  )
-    .bind(id)
-    .first();
-
-  if (!existing) {
-    return jsonResponse({ error: 'Product not found' }, 404);
-  }
-
-  const contentType = request.headers.get('Content-Type') || '';
-  let rawInput = {};
-
-  if (contentType.includes('multipart/form-data')) {
-    const formData = await request.formData();
-    const imageFile = formData.get('image');
-    let nextImageKey = formData.get('image_key') || undefined;
-
-    if (imageFile && typeof imageFile !== 'string' && imageFile.size > 0) {
-      const uploaded = await validateAndUploadImage(env, imageFile);
-      if (uploaded.error) return uploaded.error;
-      nextImageKey = uploaded.key;
-    }
-
-    for (const field of ['title', 'type', 'category', 'regular_price', 'discount_price', 'description', 'in_stock']) {
-      if (formData.has(field)) rawInput[field] = formData.get(field);
-    }
-    if (nextImageKey) rawInput.image_key = nextImageKey;
-  } else {
-    try {
-      rawInput = await request.json();
-    } catch {
-      return jsonResponse({ error: 'Invalid JSON payload' }, 400);
-    }
-  }
-
-  const { valid, errors, data: clean } = validateProductPayload(rawInput, { partial: true });
-  if (!valid) {
-    return jsonResponse({ error: errors.join('; ') }, 400);
-  }
-
-  const merged = {
-    title: clean.title ?? existing.title,
-    type: clean.type ?? existing.type,
-    category: clean.category ?? existing.category,
-    regular_price: clean.regular_price ?? existing.regular_price,
-    discount_price: clean.discount_price ?? existing.discount_price,
-    description: clean.description ?? existing.description,
-    image_key: clean.image_key ?? existing.image_key,
-    in_stock: clean.in_stock ?? existing.in_stock,
-  };
+  const inStock = fields.in_stock === undefined || fields.in_stock === null
+    ? existing.in_stock
+    : (fields.in_stock === '0' || fields.in_stock === false || fields.in_stock === 0 ? 0 : 1);
 
   await env.DB.prepare(
     `UPDATE products
-     SET title = ?, type = ?, category = ?, regular_price = ?, discount_price = ?, description = ?, image_key = ?, in_stock = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  )
-    .bind(
-      merged.title,
-      merged.type,
-      merged.category,
-      merged.regular_price,
-      merged.discount_price,
-      merged.description,
-      merged.image_key,
-      merged.in_stock,
-      id
-    )
-    .run();
+     SET title = ?, type = ?, category = ?, regular_price = ?, discount_price = ?,
+         description = ?, image_key = ?, image_url = ?, in_stock = ?, updated_at = datetime('now')
+     WHERE id = ?`,
+  ).bind(
+    value.title, value.type, value.category, value.regular_price, value.discount_price,
+    value.description, imageKey, imageUrl, inStock, id,
+  ).run();
 
-  if (clean.image_key && clean.image_key !== existing.image_key && existing.image_key && env.BUCKET) {
-    try {
-      await env.BUCKET.delete(existing.image_key);
-    } catch {
-      // Non-fatal if deleting an unuploaded seed key
-    }
-  }
-
-  const updated = await env.DB.prepare(
-    `SELECT id, title, type, category, regular_price, discount_price, description, image_key, in_stock, created_at, updated_at
-     FROM products WHERE id = ?`
-  )
-    .bind(id)
-    .first();
-
-  return jsonResponse({ product: updated }, 200);
+  const row = await env.DB.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
+  return json({ product: publicProduct(row) });
 }
 
-export async function onRequestDelete(context) {
-  const { params, env, data } = context;
-  if (!data?.adminAuthenticated) {
-    return jsonResponse({ error: 'Unauthorized' }, 401);
-  }
+// PATCH /api/products/:id — admin only (stock toggle: { in_stock: true|false })
+export async function onRequestPatch({ request, env, params }) {
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
+  const id = productId(params);
+  if (!id) return json({ error: 'Invalid product id' }, 400);
 
-  const id = parseId(params.id);
-  if (!id) return jsonResponse({ error: 'Invalid product ID' }, 400);
-
-  const existing = await env.DB.prepare('SELECT id, image_key FROM products WHERE id = ?').bind(id).first();
-  if (!existing) {
-    return jsonResponse({ error: 'Product not found' }, 404);
+  const body = await request.json().catch(() => ({}));
+  if (typeof body.in_stock !== 'boolean') {
+    return json({ error: 'in_stock must be true or false' }, 400);
   }
+  const result = await env.DB.prepare(
+    "UPDATE products SET in_stock = ?, updated_at = datetime('now') WHERE id = ?",
+  ).bind(body.in_stock ? 1 : 0, id).run();
+  if (!result.meta.changes) return json({ error: 'Product not found' }, 404);
+
+  const row = await env.DB.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
+  return json({ product: publicProduct(row) });
+}
+
+// DELETE /api/products/:id — admin only (also deletes the R2 image)
+export async function onRequestDelete({ request, env, params }) {
+  const denied = await requireAdmin(request, env);
+  if (denied) return denied;
+  const id = productId(params);
+  if (!id) return json({ error: 'Invalid product id' }, 400);
+
+  const existing = await env.DB.prepare('SELECT * FROM products WHERE id = ?').bind(id).first();
+  if (!existing) return json({ error: 'Product not found' }, 404);
 
   await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
-
-  if (existing.image_key && env.BUCKET) {
-    await env.BUCKET.delete(existing.image_key);
-  }
-
-  return jsonResponse({ deleted: true, id }, 200);
+  if (existing.image_key) await env.BUCKET.delete(existing.image_key);
+  return json({ ok: true });
 }

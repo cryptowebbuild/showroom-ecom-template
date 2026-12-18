@@ -1,4 +1,3 @@
-# Copy this file to .dev.vars for local Cloudflare Pages Functions development (`npm run pages:dev`)
-# Never commit .dev.vars to Git!
-ADMIN_PASSWORD=change-this-admin-password
-AUTH_SECRET=replace-with-a-long-random-hex-or-base64-secret-at-least-32-chars
+# Local development only — copy to .dev.vars (never commit .dev.vars)
+ADMIN_PASSWORD=change-me-locally
+AUTH_SECRET=change-me-to-a-long-random-string

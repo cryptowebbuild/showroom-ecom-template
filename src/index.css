@@ -1,37 +1,39 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  body {
-    background-color: #09090c;
-    color: #f4f4f5;
-    font-family: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+body {
+  background: var(--brand-bg);
+  color: var(--brand-text);
+  font-family: "Hind Siliguri", system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display {
+  font-family: "Playfair Display", "Hind Siliguri", serif;
+}
+
+.gold-gradient {
+  background: linear-gradient(135deg, var(--brand-gold-soft), var(--brand-gold) 55%, #8a6d14);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-up { animation: fadeUp 0.45s ease both; }
+
+@keyframes sheetUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.sheet-up { animation: sheetUp 0.32s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@media (min-width: 640px) {
+  @keyframes sheetUp {
+    from { opacity: 0; transform: translateY(18px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
   }
 }
 
-.gold-shimmer-text {
-  background: linear-gradient(
-    135deg,
-    #fff4cc 0%,
-    var(--brand-gold-light, #f3d878) 38%,
-    var(--brand-gold, #d4af37) 70%,
-    var(--brand-gold-dark, #9a7b1c) 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.luxury-panel {
-  background: linear-gradient(180deg, rgba(24, 24, 31, 0.96) 0%, rgba(15, 15, 20, 0.98) 100%);
-  border: 1px solid rgba(212, 175, 55, 0.22);
-  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.75);
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+input, select, textarea { font-size: 16px; } /* prevents iOS zoom on focus */

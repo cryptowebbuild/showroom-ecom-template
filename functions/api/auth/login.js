@@ -1,38 +1,13 @@
-import {
-  buildSessionCookie,
-  jsonResponse,
-  signAdminToken,
-  verifyAdminPassword,
-} from '../../_lib/auth.js';
+import { json, safeEqual, createSessionToken, sessionCookie } from '../../_lib/auth.js';
 
-export async function onRequestPost(context) {
-  const { request, env } = context;
-
-  if (!env?.ADMIN_PASSWORD || !env?.AUTH_SECRET) {
-    return jsonResponse(
-      { error: 'Admin authentication secrets (ADMIN_PASSWORD / AUTH_SECRET) are not configured' },
-      503
-    );
+export async function onRequestPost({ request, env }) {
+  if (!env.ADMIN_PASSWORD || !env.AUTH_SECRET) {
+    return json({ error: 'Admin login is not configured yet. Set ADMIN_PASSWORD and AUTH_SECRET in Cloudflare.' }, 503);
   }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ error: 'Invalid JSON payload' }, 400);
+  const body = await request.json().catch(() => ({}));
+  if (!safeEqual(String(body.password || ''), env.ADMIN_PASSWORD)) {
+    return json({ error: 'Wrong password' }, 401);
   }
-
-  const password = typeof body?.password === 'string' ? body.password : '';
-  const valid = await verifyAdminPassword(password, env.ADMIN_PASSWORD);
-
-  if (!valid) {
-    return jsonResponse({ error: 'Incorrect password' }, 401);
-  }
-
-  const token = await signAdminToken(env.AUTH_SECRET);
-  return jsonResponse(
-    { authenticated: true },
-    200,
-    { 'Set-Cookie': buildSessionCookie(token, request) }
-  );
+  const token = await createSessionToken(env);
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(token) });
 }

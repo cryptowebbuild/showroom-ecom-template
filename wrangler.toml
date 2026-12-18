@@ -1,12 +1,20 @@
 name = "showroom-ecom-template"
-compatibility_date = "2024-11-01"
 pages_build_output_dir = "dist"
+compatibility_date = "2025-01-01"
 
+# Cloudflare D1 (SQLite) — create with: wrangler d1 create showroom-ecom-db
+# then paste the returned database_id below.
 [[d1_databases]]
 binding = "DB"
 database_name = "showroom-ecom-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "0e6ba175-bdfb-4544-b908-94552ffd56a5"
 
+# Cloudflare R2 — create with: wrangler r2 bucket create showroom-ecom-images
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "showroom-ecom-images"
+
+# Secrets are NOT stored here. Set them in the Cloudflare Dashboard
+# (Pages project > Settings > Environment variables) or with:
+#   wrangler pages secret put ADMIN_PASSWORD --project-name showroom-ecom-template
+#   wrangler pages secret put AUTH_SECRET    --project-name showroom-ecom-template

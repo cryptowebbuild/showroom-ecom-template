@@ -1,70 +1,70 @@
-# Deploying `showroom-ecom-template` to Cloudflare Pages
+# Deploy Steps — Showroom E-Commerce (Cloudflare Pages + D1 + R2)
 
-This project runs 100% on Cloudflare Pages (Frontend + Pages Functions + D1 SQLite + R2 Object Storage).
+Two ways: **A) Dashboard + GitHub** (recommended, auto-deploys on push)
+or **B) Wrangler CLI**.
 
 ---
 
-## 1. Create D1 Database & Apply `schema.sql`
+## A) Dashboard + GitHub
+
+1. **Create the database** — Cloudflare Dashboard → **Storage & Databases → D1** →
+   **Create database** → name: `showroom-ecom-db` → Create.
+   Open it → **Console** → paste the contents of `schema.sql` → **Execute**
+   (creates the table + 4 seed products).
+2. **Create the image bucket** — Dashboard → **Storage & Databases → R2** →
+   **Create bucket** → name: `showroom-ecom-images` → Create.
+3. **Create the Pages project** — Dashboard → **Workers & Pages** →
+   **Create** → **Pages** → **Connect to Git** → select the
+   `showroom-ecom-template` repository → production branch `main`.
+4. **Build settings** — Framework preset: **None** (or Vite) ·
+   Build command: `npm run build` · Build output directory: `dist`.
+5. **Bindings** — after first deploy: project → **Settings → Bindings** →
+   **Add → D1 database**: variable name `DB`, database `showroom-ecom-db` →
+   **Add → R2 bucket**: variable name `BUCKET`, bucket `showroom-ecom-images`.
+   Add the same bindings for **Preview** too if you use preview deploys.
+6. **Secrets** — project → **Settings → Variables and Secrets** → add
+   (type **Secret**):
+   - `ADMIN_PASSWORD` — the password the shop owner types at `/admin`
+   - `AUTH_SECRET` — any long random string (e.g. 40+ characters)
+7. **Redeploy** — project → **Deployments** → **Retry deployment**
+   (bindings/secrets apply to new deployments).
+8. Open `https://<project>.pages.dev` for the shop and
+   `https://<project>.pages.dev/admin` for the admin panel.
+
+## B) Wrangler CLI
 
 ```bash
-# Authenticate Wrangler (first time only)
+npm install
 npx wrangler login
 
-# Create the D1 database
+# 1) D1 database (copy the database_id it prints into wrangler.toml)
 npx wrangler d1 create showroom-ecom-db
-```
+npm run db:remote            # applies schema.sql + seed to remote D1
 
-Copy the returned `database_id` into `wrangler.toml`, then initialize and seed the table:
-
-```bash
-npx wrangler d1 execute showroom-ecom-db --remote --file=./schema.sql
-```
-
----
-
-## 2. Create R2 Bucket for Product Images
-
-```bash
+# 2) R2 bucket
 npx wrangler r2 bucket create showroom-ecom-images
+
+# 3) Pages project + first deploy
+npx wrangler pages project create showroom-ecom-template --production-branch main
+npm run deploy
+
+# 4) Secrets (you will be prompted for each value)
+npx wrangler pages secret put ADMIN_PASSWORD --project-name showroom-ecom-template
+npx wrangler pages secret put AUTH_SECRET    --project-name showroom-ecom-template
+
+# 5) Redeploy so bindings + secrets take effect
+npm run deploy
 ```
 
-No public bucket domain or CORS setup is required — images are served directly via `/api/images/[key]` (`functions/api/images/[key].js`).
+> Bindings (`DB`, `BUCKET`) come from `wrangler.toml` on CLI deploys.
+> If you deploy from the Dashboard/Git instead, set the bindings in
+> **Settings → Bindings** as in step A5 — Dashboard settings win over
+> `wrangler.toml` for Git-connected projects.
 
----
+## New client checklist (5 minutes)
 
-## 3. Connect GitHub Repo in Cloudflare Dashboard
-
-1. Log in to **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
-2. Select repository **`showroom-ecom-template`**.
-3. Configure build settings:
-   - **Framework preset:** `Vite`
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-4. Click **Save and Deploy**.
-
----
-
-## 4. Add Bindings & Environment Secrets in Cloudflare Dashboard
-
-Go to **Pages Project → Settings → Bindings** (for both **Production** and **Preview**):
-
-- **D1 Database Binding:**
-  - Variable name: `DB`
-  - D1 database: `showroom-ecom-db`
-- **R2 Bucket Binding:**
-  - Variable name: `BUCKET`
-  - R2 bucket: `showroom-ecom-images`
-
-Go to **Pages Project → Settings → Variables and Secrets → Add** (encrypt both):
-
-- `ADMIN_PASSWORD` = your strong shop owner password for `/admin`
-- `AUTH_SECRET` = random 32+ character string (generate with `openssl rand -hex 32`)
-
-Trigger a **Retry deployment** (or push any commit) so the new bindings and secrets take effect.
-
----
-
-## 5. Reusing for Another Client in 5 Minutes
-
-1. Edit `src/config/brand.js` (name, Bengali name, phone, WhatsApp number, showroom address, Google Maps URL, colors, categories).
-2. Replace `public/seed/*` or log in to `/admin` on the new Pages site to upload live client photos directly to R2.
+1. Edit `src/config/brand.js` (name, WhatsApp, address, colors).
+2. Update `<title>`/description in `index.html`.
+3. Create fresh D1 + R2 + Pages project (steps above), set new secrets.
+4. Owner logs in at `/admin`, deletes seed products, adds real ones
+   with photos from their phone.
