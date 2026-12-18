@@ -1,0 +1,14 @@
+# Dependencies & build
+node_modules/
+dist/
+
+# Environment & Wrangler local state
+.dev.vars
+.env
+.env.*
+!.dev.vars.example
+.wrangler/
+
+# OS & logs
+.DS_Store
+*.log

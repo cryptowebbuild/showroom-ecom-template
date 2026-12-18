@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #09090c;
+    color: #f4f4f5;
+    font-family: 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+  }
+}
+
+.gold-shimmer-text {
+  background: linear-gradient(
+    135deg,
+    #fff4cc 0%,
+    var(--brand-gold-light, #f3d878) 38%,
+    var(--brand-gold, #d4af37) 70%,
+    var(--brand-gold-dark, #9a7b1c) 100%
+  );
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.luxury-panel {
+  background: linear-gradient(180deg, rgba(24, 24, 31, 0.96) 0%, rgba(15, 15, 20, 0.98) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.75);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
